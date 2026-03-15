@@ -26,6 +26,8 @@ Open an issue and include:
 5. Logs, traceback, or screenshots
 6. Environment details (OS, Python version)
 
+GitHub will prefill this structure when you choose the Bug report template.
+
 ## Feature/Improvement Requests
 
 Open an issue and include:
@@ -34,6 +36,8 @@ Open an issue and include:
 2. Proposed change
 3. Why it matters
 4. Any alternatives considered
+
+GitHub will prefill this structure when you choose the Feature request template.
 
 ## Development Setup
 
@@ -74,6 +78,8 @@ python manage.py runserver
    - why it changed
    - how it was tested
 6. Link related issue(s).
+
+GitHub will prefill a PR template to help with this checklist.
 
 ## Security
 
