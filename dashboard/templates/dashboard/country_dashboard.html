@@ -1,0 +1,66 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ country.name }} | Word Weather{% endblock %}
+
+{% block content %}
+<div class="card">
+    <a href="{% url 'world_map' %}">← Back to world map</a>
+    <h1>{{ country.name }} dashboard</h1>
+    <p class="muted">Word cloud + average sentiment and sentiment change.</p>
+    <form method="post" action="{% url 'refresh_country' country.code %}">
+        {% csrf_token %}
+        <button type="submit">Manual refresh</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2>Current snapshot</h2>
+    {% if snapshot %}
+        <p><strong>Articles analyzed:</strong> {{ snapshot.article_count }}</p>
+        <p><strong>Average sentiment:</strong> {{ snapshot.avg_sentiment|floatformat:4 }}</p>
+        <p><strong>Sentiment change:</strong> {{ snapshot.sentiment_change|floatformat:4 }}</p>
+        <p class="muted">Generated: {{ snapshot.generated_at }}</p>
+    {% else %}
+        <p class="muted">No data yet. Click manual refresh.</p>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h2>Word cloud terms (top words)</h2>
+    {% if top_words %}
+        <div class="chips">
+            {% for word, count in top_words %}
+                <span class="chip">{{ word }} ({{ count }})</span>
+            {% endfor %}
+        </div>
+    {% else %}
+        <p class="muted">No words available yet.</p>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h2>Sentiment history</h2>
+    {% if history %}
+        <table>
+            <thead>
+                <tr>
+                    <th>Generated At</th>
+                    <th>Average Sentiment</th>
+                    <th>Change</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in history %}
+                    <tr>
+                        <td>{{ row.generated_at }}</td>
+                        <td>{{ row.avg_sentiment|floatformat:4 }}</td>
+                        <td>{{ row.sentiment_change|floatformat:4 }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <p class="muted">No historical snapshots yet.</p>
+    {% endif %}
+</div>
+{% endblock %}

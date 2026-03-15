@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>{% block title %}Word Weather{% endblock %}</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; background: #f5f7fb; color: #1f2937; }
+        header { background: #111827; color: #fff; padding: 14px 20px; }
+        main { max-width: 1000px; margin: 20px auto; padding: 0 16px; }
+        .card { background: #fff; border-radius: 10px; padding: 16px; margin-bottom: 16px; border: 1px solid #e5e7eb; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+        .country { border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; background: #fafafa; }
+        .muted { color: #6b7280; font-size: 0.9rem; }
+        .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+        .chip { background: #e5e7eb; border-radius: 999px; padding: 6px 10px; font-size: 0.85rem; }
+        a { color: #2563eb; text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        button { border: 0; background: #2563eb; color: white; border-radius: 8px; padding: 8px 12px; cursor: pointer; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { text-align: left; border-bottom: 1px solid #e5e7eb; padding: 8px 0; font-size: 0.93rem; }
+        .messages { list-style: none; padding: 0; }
+        .messages li { background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3; padding: 10px; border-radius: 8px; margin-bottom: 10px; }
+    </style>
+</head>
+<body>
+    <header>
+        <strong>Word Weather</strong>
+    </header>
+    <main>
+        {% if messages %}
+            <ul class="messages">
+                {% for message in messages %}
+                    <li>{{ message }}</li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+        {% block content %}{% endblock %}
+    </main>
+</body>
+</html>

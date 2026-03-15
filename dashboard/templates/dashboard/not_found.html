@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+
+{% block title %}Not Found | Word Weather{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h1>Country not found</h1>
+    <p>The selected country code is not configured in this MVP.</p>
+    <a href="{% url 'world_map' %}">Back to world map</a>
+</div>
+{% endblock %}

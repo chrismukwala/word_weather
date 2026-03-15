@@ -1,0 +1,352 @@
+{% extends 'base.html' %}
+
+{% block title %}World Map | Word Weather{% endblock %}
+
+{% block content %}
+<link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+/>
+<style>
+    #world-map {
+        height: 560px;
+        border-radius: 10px;
+        border: 1px solid #e5e7eb;
+        overflow: hidden;
+    }
+
+    .cloud-shell {
+        border: 1px solid #e5e7eb;
+        border-radius: 10px;
+        background: #ffffff;
+        padding: 8px;
+        margin-top: 10px;
+    }
+
+    .cloud-canvas {
+        width: 100%;
+        height: 320px;
+        display: block;
+    }
+
+    .country-cloud-canvas {
+        width: 100%;
+        height: 220px;
+        display: block;
+    }
+
+    .stat-row {
+        display: flex;
+        gap: 18px;
+        flex-wrap: wrap;
+        margin-top: 10px;
+    }
+
+    .stat {
+        font-size: 0.95rem;
+        color: #374151;
+    }
+
+    .sentiment-label {
+        margin-top: 8px;
+        font-size: 0.95rem;
+        color: #374151;
+    }
+
+    .country h3 {
+        margin-top: 0;
+    }
+
+    .map-legend {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 12px;
+        font-size: 0.9rem;
+        color: #6b7280;
+    }
+
+    .legend-swatch {
+        width: 14px;
+        height: 14px;
+        border-radius: 3px;
+        display: inline-block;
+    }
+</style>
+
+<div class="card">
+    <h1>World Map (Country Selector)</h1>
+    <p class="muted">On each page load, the app fetches {{ articles_per_country }} articles for each of the top 10 GDP countries, then builds sentiment and word clouds.</p>
+    <div class="stat-row">
+        <div class="stat"><strong>Countries attempted:</strong> {{ load_summary.attempted }}</div>
+        <div class="stat"><strong>Succeeded:</strong> {{ load_summary.succeeded }}</div>
+        <div class="stat"><strong>Failed:</strong> {{ load_summary.failed }}</div>
+    </div>
+    {% if load_summary.failed_countries %}
+        <p class="muted">
+            Failed this load:
+            {% for item in load_summary.failed_countries %}
+                {{ item.name }}{% if not forloop.last %}, {% endif %}
+            {% endfor %}
+        </p>
+    {% endif %}
+</div>
+
+<div class="card">
+    <div id="world-map"></div>
+    <div class="map-legend">
+        <span>Sentiment:</span>
+        <span class="legend-swatch" style="background:#ef4444;"></span> negative
+        <span class="legend-swatch" style="background:#f59e0b;"></span> neutral
+        <span class="legend-swatch" style="background:#22c55e;"></span> positive
+        <span class="legend-swatch" style="background:#d1d5db;"></span> no data
+    </div>
+</div>
+
+<div class="card">
+    <h2>Global word cloud + average sentiment</h2>
+    {% if global_avg_sentiment is not None %}
+        <p><strong>Average sentiment:</strong> {{ global_avg_sentiment|floatformat:4 }}</p>
+    {% else %}
+        <p><strong>Average sentiment:</strong> not available</p>
+    {% endif %}
+    <div class="cloud-shell">
+        <canvas id="global-word-cloud" class="cloud-canvas"></canvas>
+    </div>
+</div>
+
+<div class="grid">
+{% for country in countries %}
+    <div class="country">
+        <h3>{{ country.name }}</h3>
+        <p class="muted">Code: {{ country.code|upper }}</p>
+        <p class="muted">Status: {{ country.refresh_status }}</p>
+        <p class="muted">
+            Last updated:
+            {% if country.last_updated %}
+                {{ country.last_updated }}
+            {% else %}
+                never
+            {% endif %}
+        </p>
+        <p class="muted">
+            Avg sentiment:
+            {% if country.avg_sentiment is not None %}
+                {{ country.avg_sentiment|floatformat:4 }}
+            {% else %}
+                n/a
+            {% endif %}
+        </p>
+        <p class="muted">
+            Sentiment change:
+            {% if country.sentiment_change is not None %}
+                {{ country.sentiment_change|floatformat:4 }}
+            {% else %}
+                n/a
+            {% endif %}
+        </p>
+        <p class="muted">Articles analyzed: {{ country.article_count }}</p>
+        <div class="sentiment-label">
+            Word cloud color follows average sentiment:
+            {% if country.avg_sentiment is not None and country.avg_sentiment > 0 %}
+                positive (green)
+            {% elif country.avg_sentiment is not None and country.avg_sentiment < 0 %}
+                negative (red)
+            {% else %}
+                neutral/no data
+            {% endif %}
+        </div>
+        <div class="cloud-shell">
+            <canvas id="country-cloud-{{ country.code|upper }}" class="country-cloud-canvas"></canvas>
+        </div>
+        <a href="{{ country.dashboard_url }}">Open dashboard</a>
+    </div>
+{% endfor %}
+</div>
+
+{{ map_countries|json_script:"map-countries-data" }}
+{{ word_cloud_payload|json_script:"word-cloud-payload" }}
+<script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/wordcloud2.js/1.2.2/wordcloud2.min.js" crossorigin="anonymous"></script>
+<script>
+    const countryData = JSON.parse(document.getElementById('map-countries-data').textContent);
+    const cloudPayload = JSON.parse(document.getElementById('word-cloud-payload').textContent);
+
+    function clamp(value, minValue, maxValue) {
+        return Math.max(minValue, Math.min(maxValue, value));
+    }
+
+    function sentimentHue(score) {
+        const num = Number(score);
+        if (Number.isNaN(num)) {
+            return null;
+        }
+
+        const clamped = clamp(num, -0.02, 0.02);
+        const normalized = (clamped + 0.02) / 0.04;
+        return Math.round(normalized * 120);
+    }
+
+    function sentimentColor(score) {
+        if (score === null || score === undefined) {
+            return '#93c5fd';
+        }
+
+        const hue = sentimentHue(score);
+        if (hue === null) {
+            return '#93c5fd';
+        }
+
+        return `hsl(${hue}, 78%, 46%)`;
+    }
+
+    function sentimentCloudColor(score) {
+        const hue = sentimentHue(score);
+        if (hue === null) {
+            return () => 'hsl(210, 12%, 42%)';
+        }
+
+        return () => {
+            const sat = 62 + Math.round(Math.random() * 26);
+            const light = 25 + Math.round(Math.random() * 38);
+            return `hsl(${hue}, ${sat}%, ${light}%)`;
+        };
+    }
+
+    function prepareCanvas(canvas, targetHeight) {
+        if (!canvas) {
+            return;
+        }
+
+        const ratio = window.devicePixelRatio || 1;
+        const width = Math.max(canvas.parentElement.clientWidth - 16, 200);
+        canvas.width = Math.floor(width * ratio);
+        canvas.height = Math.floor(targetHeight * ratio);
+        canvas.style.width = `${width}px`;
+        canvas.style.height = `${targetHeight}px`;
+        const context = canvas.getContext('2d');
+        context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    }
+
+    function drawCloud(canvasId, words, avgSentiment, targetHeight) {
+        const canvas = document.getElementById(canvasId);
+        if (!canvas) {
+            return;
+        }
+
+        prepareCanvas(canvas, targetHeight);
+
+        if (!words || !words.length) {
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#6b7280';
+            ctx.font = '16px Arial, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('No word cloud data available', (canvas.width / (window.devicePixelRatio || 1)) / 2, targetHeight / 2);
+            return;
+        }
+
+        WordCloud(canvas, {
+            list: words,
+            gridSize: 9,
+            weightFactor: (weight) => Math.max(14, Math.min(82, Number(weight) * 2.6)),
+            fontFamily: 'Arial, sans-serif',
+            color: sentimentCloudColor(avgSentiment),
+            backgroundColor: '#ffffff',
+            rotateRatio: 0.38,
+            minRotation: -Math.PI / 2,
+            maxRotation: Math.PI / 2,
+            rotationSteps: 2,
+            drawOutOfBound: false,
+            shuffle: true,
+            shape: 'circle',
+            ellipticity: 0.72,
+            shrinkToFit: true,
+        });
+    }
+
+    function countryCodeFromFeature(feature) {
+        const p = feature.properties || {};
+        const code = p.ISO_A2 || p.iso_a2 || p.iso2 || p.CNTR_ID || p.code || p.ADM0_A3_US || '';
+        return String(code).toUpperCase();
+    }
+
+    const map = L.map('world-map', {
+        worldCopyJump: true,
+        minZoom: 2,
+        maxZoom: 6,
+    }).setView([20, 0], 2);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 6,
+        attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    fetch('https://raw.githubusercontent.com/datasets/geo-countries/master/data/countries.geojson')
+        .then((response) => response.json())
+        .then((geojson) => {
+            L.geoJSON(geojson, {
+                style: (feature) => {
+                    const code = countryCodeFromFeature(feature);
+                    const selected = countryData[code];
+
+                    return {
+                        color: '#ffffff',
+                        weight: 1,
+                        fillOpacity: selected ? 0.85 : 0.2,
+                        fillColor: selected ? sentimentColor(selected.avg_sentiment) : '#e5e7eb',
+                    };
+                },
+                onEachFeature: (feature, layer) => {
+                    const code = countryCodeFromFeature(feature);
+                    const selected = countryData[code];
+                    const name = (feature.properties && (feature.properties.ADMIN || feature.properties.name)) || code;
+
+                    if (!selected) {
+                        layer.bindTooltip(`${name}`);
+                        return;
+                    }
+
+                    const sentimentText = selected.avg_sentiment === null || selected.avg_sentiment === undefined
+                        ? 'No sentiment yet'
+                        : `Avg sentiment: ${Number(selected.avg_sentiment).toFixed(4)}`;
+
+                    const statusText = selected.refresh_status === 'success'
+                        ? 'Updated this load'
+                        : 'Showing latest available snapshot';
+
+                    layer.bindTooltip(`${selected.name} (${code})<br>${sentimentText}<br>${statusText}`);
+                    layer.on('mouseover', function () {
+                        layer.setStyle({ weight: 2, fillOpacity: 0.95 });
+                    });
+                    layer.on('mouseout', function () {
+                        layer.setStyle({ weight: 1, fillOpacity: 0.85 });
+                    });
+                    layer.on('click', function () {
+                        window.location.href = selected.url;
+                    });
+                }
+            }).addTo(map);
+        })
+        .catch(() => {
+            const mapEl = document.getElementById('world-map');
+            mapEl.innerHTML = '<p style="padding: 16px;">Unable to load world map data right now.</p>';
+        });
+
+    drawCloud(
+        'global-word-cloud',
+        (cloudPayload.global && cloudPayload.global.words) || [],
+        cloudPayload.global ? cloudPayload.global.avg_sentiment : null,
+        320
+    );
+
+    Object.entries(cloudPayload.countries || {}).forEach(([code, payload]) => {
+        drawCloud(`country-cloud-${code}`, payload.words || [], payload.avg_sentiment, 220);
+    });
+</script>
+{% endblock %}
