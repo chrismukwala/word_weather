@@ -95,3 +95,5 @@ High-impact ideas:
 - improve country coverage and filtering options
 - strengthen test coverage for views/services
 - add production settings and deployment docs
+
+For contribution workflow and PR expectations, see `CONTRIBUTING.md`.
